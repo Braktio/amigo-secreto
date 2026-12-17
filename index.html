@@ -402,7 +402,7 @@
 
   function showConfig(){ $("config").style.display=""; $("links").style.display="none"; }
   function showLinks(){
-    $("config").style.display="none"; $("links").style.display="";
+    $("config").style.display="none"; $("links").style.display="block";
     var list=$("linklist"); list.innerHTML="";
     state.people.forEach(function(p){
       var targetId=state.draw[p.id];
