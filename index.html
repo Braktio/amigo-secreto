@@ -123,6 +123,8 @@
   .hubname{background:var(--panel2);border:2px solid var(--line);border-radius:16px;padding:16px 12px;font-size:clamp(16px,2.2vw,20px);font-weight:700;color:var(--fg);cursor:pointer;transition:transform .12s,border-color .12s;}
   .hubname:hover,.hubname:focus{border-color:var(--gold);outline:none;transform:translateY(-2px);}
   .hubname .done{display:block;font-size:12px;color:#6ee7a0;margin-top:4px;font-weight:600;}
+  .hubname.locked{border-color:#2f6b45;opacity:.85;cursor:default;}
+  #hWish.locked,#wText.locked{opacity:.8;cursor:not-allowed;background:var(--panel2);}
   .evt{color:var(--gold);font-weight:700;margin-bottom:6px;font-size:clamp(15px,2vw,19px);}
   .hi{font-family:"Mountains of Christmas",cursive;font-size:clamp(34px,7vw,56px);line-height:1;margin-bottom:4px;}
   .tap{font-size:clamp(16px,2.2vw,21px);margin:14px 0 24px;color:var(--muted);}
@@ -417,16 +419,31 @@
     }
     $("wEvt").textContent=wd.e||"";
     $("wHi").textContent="Hola, "+(wd.g||"")+" 👋";
+    function wLock(txt){
+      var ta=$("wText"), m=$("wMsg");
+      ta.value=txt; ta.readOnly=true; ta.classList.add("locked");
+      $("wSave").style.display="none";
+      m.style.color="#6ee7a0"; m.textContent="🎁 Tu deseo ya quedó guardado. Solo se puede escribir una vez."; m.classList.add("show");
+    }
     fetch(SB_URL+"/rest/v1/deseos?room=eq."+encodeURIComponent(wd.r)+"&pid=eq."+encodeURIComponent(wd.i)+"&select=deseo",{headers:sbHead()})
       .then(function(r){ return r.json(); })
-      .then(function(rows){ if(rows&&rows.length&&rows[0].deseo){ $("wText").value=rows[0].deseo; } })
+      .then(function(rows){ if(rows&&rows.length&&rows[0].deseo&&rows[0].deseo.trim()){ wLock(rows[0].deseo); } })
       .catch(function(){});
     $("wSave").addEventListener("click",function(){
       var txt=($("wText").value||"").trim();
-      var m=$("wMsg"); m.classList.remove("show"); m.style.color=""; m.textContent="Guardando…"; m.classList.add("show");
-      fetch(SB_URL+"/rest/v1/deseos",{method:"POST",headers:sbHead({"Prefer":"resolution=merge-duplicates"}),body:JSON.stringify({room:wd.r,pid:wd.i,nombre:wd.g||"",deseo:txt,updated_at:new Date().toISOString()})})
-        .then(function(r){ if(r.ok){ m.style.color="#6ee7a0"; m.textContent="✅ ¡Deseo guardado! Gracias. Ya puedes cerrar esta página."; } else { m.style.color=""; m.textContent="⚠️ No se pudo guardar. Intenta de nuevo."; } })
-        .catch(function(){ m.style.color=""; m.textContent="⚠️ Sin conexión. Intenta de nuevo."; });
+      var m=$("wMsg");
+      if(!txt){ m.style.color=""; m.textContent="✍️ Escribe tu deseo antes de guardar."; m.classList.add("show"); return; }
+      m.classList.remove("show"); m.style.color=""; m.textContent="Guardando…"; m.classList.add("show"); $("wSave").disabled=true;
+      fetch(SB_URL+"/rest/v1/deseos",{method:"POST",headers:sbHead({"Prefer":"return=minimal"}),body:JSON.stringify({room:wd.r,pid:wd.i,nombre:wd.g||"",deseo:txt,updated_at:new Date().toISOString()})})
+        .then(function(r){
+          if(r.ok){ wLock(txt); }
+          else if(r.status===409){
+            fetch(SB_URL+"/rest/v1/deseos?room=eq."+encodeURIComponent(wd.r)+"&pid=eq."+encodeURIComponent(wd.i)+"&select=deseo",{headers:sbHead()})
+              .then(function(x){return x.json();}).then(function(rows){ wLock((rows&&rows[0]&&rows[0].deseo)||txt); }).catch(function(){ wLock(txt); });
+          }
+          else { $("wSave").disabled=false; m.style.color=""; m.textContent="⚠️ No se pudo guardar. Intenta de nuevo."; }
+        })
+        .catch(function(){ $("wSave").disabled=false; m.style.color=""; m.textContent="⚠️ Sin conexión. Intenta de nuevo."; });
     });
     return;
   }
@@ -450,7 +467,7 @@
       var g=$("hNames"); g.innerHTML="";
       ev.people.forEach(function(p){
         var b=document.createElement("button"); b.className="hubname"; b.appendChild(document.createTextNode(p.name));
-        if(wishes[p.id]){ var s=document.createElement("span"); s.className="done"; s.textContent="deseo ✓"; b.appendChild(s); }
+        if(wishes[p.id]){ b.className="hubname locked"; var s=document.createElement("span"); s.className="done"; s.textContent="deseo guardado ✓"; b.appendChild(s); }
         b.addEventListener("click",function(){ openPerson(p); });
         g.appendChild(b);
       });
@@ -459,13 +476,39 @@
       $("hubList").style.display="none"; $("hubPerson").style.display="";
       window.scrollTo(0,0);
       $("hHi").textContent="Hola, "+p.name+" 👋";
-      $("hWish").value=wishes[p.id]||"";
-      $("hWishMsg").classList.remove("show");
-      $("hWishSave").onclick=function(){
-        var txt=($("hWish").value||"").trim(); var m=$("hWishMsg"); m.classList.remove("show"); m.style.color=""; m.textContent="Guardando…"; m.classList.add("show");
-        fetch(SB_URL+"/rest/v1/deseos",{method:"POST",headers:sbHead({"Prefer":"resolution=merge-duplicates"}),body:JSON.stringify({room:room,pid:p.id,nombre:p.name,deseo:txt,updated_at:new Date().toISOString()})})
-          .then(function(r){ if(r.ok){ wishes[p.id]=txt; m.style.color="#6ee7a0"; m.textContent="✅ ¡Deseo guardado! Gracias. 🎄"; } else { m.style.color=""; m.textContent="⚠️ No se pudo guardar. Intenta de nuevo."; } })
-          .catch(function(){ m.style.color=""; m.textContent="⚠️ Sin conexión. Intenta de nuevo."; });
+      var saved=wishes[p.id]||"";
+      var ta=$("hWish"), save=$("hWishSave"), m=$("hWishMsg");
+      function lock(txt){
+        wishes[p.id]=txt;
+        ta.value=txt; ta.readOnly=true; ta.classList.add("locked");
+        save.style.display="none";
+        m.style.color="#6ee7a0"; m.textContent="🎁 Tu deseo ya quedó guardado. Solo se puede escribir una vez.";
+        m.classList.add("show");
+      }
+      // Si ya hay un deseo guardado, se muestra pero no se puede cambiar
+      if(saved && saved.trim()){ lock(saved); return; }
+      // Editable
+      ta.value=""; ta.readOnly=false; ta.classList.remove("locked");
+      save.style.display=""; save.disabled=false;
+      m.classList.remove("show"); m.style.color=""; m.textContent="";
+      save.onclick=function(){
+        var txt=(ta.value||"").trim();
+        if(!txt){ m.style.color=""; m.textContent="✍️ Escribe tu deseo antes de guardar."; m.classList.add("show"); return; }
+        m.classList.remove("show"); m.style.color=""; m.textContent="Guardando…"; m.classList.add("show"); save.disabled=true;
+        // Inserción única: si ya existe un deseo para esta persona, el servidor lo rechaza (409)
+        fetch(SB_URL+"/rest/v1/deseos",{method:"POST",headers:sbHead({"Prefer":"return=minimal"}),body:JSON.stringify({room:room,pid:p.id,nombre:p.name,deseo:txt,updated_at:new Date().toISOString()})})
+          .then(function(r){
+            if(r.ok){ lock(txt); }
+            else if(r.status===409){
+              // Ya existía un deseo: traemos el guardado y bloqueamos
+              fetch(SB_URL+"/rest/v1/deseos?room=eq."+encodeURIComponent(room)+"&pid=eq."+encodeURIComponent(p.id)+"&select=deseo",{headers:sbHead()})
+                .then(function(x){return x.json();})
+                .then(function(rows){ lock((rows&&rows[0]&&rows[0].deseo)||txt); })
+                .catch(function(){ lock(txt); });
+            }
+            else { save.disabled=false; m.style.color=""; m.textContent="⚠️ No se pudo guardar. Intenta de nuevo."; }
+          })
+          .catch(function(){ save.disabled=false; m.style.color=""; m.textContent="⚠️ Sin conexión. Intenta de nuevo."; });
       };
     }
     $("hBack").addEventListener("click",function(){ $("hubPerson").style.display="none"; $("hubList").style.display=""; window.scrollTo(0,0); renderHub(); });
