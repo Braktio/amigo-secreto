@@ -194,6 +194,21 @@
       <button class="btn big" id="btnDraw">🎲 Sortear y generar enlaces</button>
       <p class="hint">Necesitas al menos 2 participantes. Nadie se saca a sí mismo.</p>
     </div>
+
+    <div class="card">
+      <h2>💾 Respaldo de la lista</h2>
+      <p class="hint" style="text-align:left;margin:0 0 12px;">Tus datos se guardan en este navegador. Para no perderlos (o pasarlos a otro dispositivo), copia tu código de respaldo y guárdalo en un lugar seguro.</p>
+      <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;">
+        <button class="btn" id="btnBackup">📋 Copiar código de respaldo</button>
+        <span class="copied" id="backupMsg" style="display:none;">¡copiado!</span>
+      </div>
+      <label style="margin-top:16px;" for="restoreInput">Restaurar desde un código</label>
+      <div class="addrow">
+        <input id="restoreInput" class="grow" type="text" placeholder="Pega aquí tu código de respaldo" autocomplete="off">
+        <button class="btn" id="btnRestore">Restaurar</button>
+      </div>
+      <p class="warn" id="restoreWarn"></p>
+    </div>
   </section>
 
   <!-- ====== ORGANIZADOR: ENLACES ====== -->
@@ -430,6 +445,28 @@
     } else { legacy(); }
     function legacy(){ var ta=document.createElement("textarea"); ta.value=text; ta.style.position="fixed"; ta.style.opacity="0"; document.body.appendChild(ta); ta.select(); try{document.execCommand("copy"); ok();}catch(e){} document.body.removeChild(ta); }
   }
+
+  // ---------- respaldo / restaurar ----------
+  function makeBackup(){ return b64e({v:2,people:state.people,exclusions:state.exclusions,evento:state.evento,presupuesto:state.presupuesto,fecha:state.fecha,noSwap:state.noSwap,seq:state.seq}); }
+  $("btnBackup").addEventListener("click",function(){
+    if(!state.people.length){ var rw=$("restoreWarn"); rw.style.color=""; rw.textContent="Agrega participantes antes de respaldar."; rw.classList.add("show"); return; }
+    copy(makeBackup(), $("backupMsg"));
+  });
+  $("btnRestore").addEventListener("click",function(){
+    var rw=$("restoreWarn"); rw.classList.remove("show"); rw.style.color="";
+    var d=b64d(($("restoreInput").value||"").trim());
+    if(!d || !Array.isArray(d.people) || !d.people.length){ rw.textContent="⚠️ Código no válido. Revisa que lo hayas copiado completo."; rw.classList.add("show"); return; }
+    if(!confirm("¿Restaurar esta lista? Reemplazará la lista actual de este dispositivo.")) return;
+    state.people=d.people;
+    state.exclusions=Array.isArray(d.exclusions)?d.exclusions:[];
+    state.evento=d.evento||""; state.presupuesto=d.presupuesto||""; state.fecha=d.fecha||""; state.noSwap=!!d.noSwap;
+    var maxId=0; state.people.forEach(function(p){ if((p.id||0)>maxId) maxId=p.id||0; });
+    state.seq=(d.seq && d.seq>maxId)?d.seq:(maxId+1);
+    state.draw=null; save();
+    evento.value=state.evento; presupuesto.value=state.presupuesto; fecha.value=state.fecha; noSwap.checked=state.noSwap;
+    renderPeople(); showConfig();
+    $("restoreInput").value=""; rw.style.color="#6ee7a0"; rw.textContent="✅ Lista restaurada ("+state.people.length+" personas)."; rw.classList.add("show");
+  });
 
   $("btnEdit").addEventListener("click",showConfig);
   $("btnNew").addEventListener("click",function(){
