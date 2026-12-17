@@ -67,6 +67,8 @@
   }
   input::placeholder{color:#6f8a7d;}
   input:focus,select:focus{border-color:var(--gold);box-shadow:0 0 0 3px rgba(255,209,102,.18);}
+  textarea{width:100%;font-family:inherit;font-size:clamp(16px,2vw,20px);padding:.7em .8em;border-radius:12px;border:2px solid var(--line);background:rgba(0,0,0,.25);color:var(--fg);outline:none;resize:vertical;margin-bottom:8px;}
+  textarea:focus{border-color:var(--gold);box-shadow:0 0 0 3px rgba(255,209,102,.18);}
   .row{display:flex;gap:10px;flex-wrap:wrap;}
   .row>*{flex:1;min-width:140px;}
   .addrow{display:flex;gap:10px;align-items:flex-end;}
@@ -113,6 +115,9 @@
   #recipient{display:none;max-width:620px;margin:0 auto;text-align:center;}
   #recipient .card{padding:clamp(26px,4.5vw,48px);border:1px solid rgba(255,209,102,.3);
     background:linear-gradient(180deg,rgba(45,106,79,.18),rgba(0,0,0,.25));}
+  #wishportal{display:none;max-width:620px;margin:0 auto;text-align:center;}
+  #wishportal .card{padding:clamp(26px,4.5vw,48px);border:1px solid rgba(255,209,102,.3);background:linear-gradient(180deg,rgba(45,106,79,.18),rgba(0,0,0,.25));}
+  #wishportal textarea{text-align:left;}
   .evt{color:var(--gold);font-weight:700;margin-bottom:6px;font-size:clamp(15px,2vw,19px);}
   .hi{font-family:"Mountains of Christmas",cursive;font-size:clamp(34px,7vw,56px);line-height:1;margin-bottom:4px;}
   .tap{font-size:clamp(16px,2.2vw,21px);margin:14px 0 24px;color:var(--muted);}
@@ -217,6 +222,17 @@
       <p class="hint">Necesitas al menos 2 participantes. Nadie se saca a sí mismo.</p>
     </div>
 
+    <div class="card" id="wishCard">
+      <h2>🎁 Portal de deseos</h2>
+      <p class="hint" style="text-align:left;margin:0 0 12px;">Comparte con cada persona un enlace para que escriba <b>qué quiere de regalo</b>. Lo que escriban le aparecerá a quien les regala. Primero guarda la lista en la nube (☁️ arriba).</p>
+      <div style="display:flex;gap:10px;flex-wrap:wrap;">
+        <button class="btn add" id="btnWishLinks">🔗 Generar enlaces del portal</button>
+        <button class="btn" id="btnWishView">🔄 Ver deseos recibidos</button>
+      </div>
+      <ul class="linklist" id="wishLinks" style="margin-top:14px;"></ul>
+      <p class="warn" id="wishWarn"></p>
+    </div>
+
     <div class="card">
       <h2>💾 Respaldo de la lista</h2>
       <p class="hint" style="text-align:left;margin:0 0 12px;">Tus datos se guardan en este navegador. Para no perderlos (o pasarlos a otro dispositivo), copia tu código de respaldo y guárdalo en un lugar seguro.</p>
@@ -263,6 +279,19 @@
     </div>
     <p class="hint">Este enlace es solo tuyo. ¡Guarda el secreto! 🤫</p>
   </section>
+
+  <!-- ====== PORTAL DE DESEOS (persona) ====== -->
+  <section id="wishportal">
+    <div class="card">
+      <div class="evt" id="wEvt"></div>
+      <div class="hi" id="wHi">Hola 👋</div>
+      <p class="tap">¿Qué te gustaría recibir de regalo? Escríbelo aquí:</p>
+      <textarea id="wText" rows="4" placeholder="Ej: un libro de cocina, audífonos, una bufanda..."></textarea>
+      <button class="btn big" id="wSave">💾 Guardar mi deseo</button>
+      <p class="warn" id="wMsg"></p>
+    </div>
+    <p class="hint">Puedes volver a este enlace y cambiar tu deseo cuando quieras. 🎄</p>
+  </section>
 </div>
 
 <script>
@@ -277,6 +306,9 @@
   function b64d(s){ try{ s=s.replace(/-/g,'+').replace(/_/g,'/'); return JSON.parse(decodeURIComponent(escape(atob(s)))); }catch(e){ return null; } }
   function baseUrl(){ return location.origin==="null" ? location.href.split('#')[0] : (location.origin+location.pathname); }
   function fmtDate(d){ if(!d) return ""; try{var p=d.split("-");return p[2]+"/"+p[1]+"/"+p[0];}catch(e){return d;} }
+  var SB_URL="https://ttybdqnugpdpnssrzahx.supabase.co";
+  var SB_KEY="sb_publishable_WJn9T60NbHY1_6676eT4ag_FVBeguh2";
+  function sbHead(extra){ var h={apikey:SB_KEY,Authorization:"Bearer "+SB_KEY,"Content-Type":"application/json"}; if(extra){ for(var k in extra) h[k]=extra[k]; } return h; }
 
   // ---------- nieve ----------
   (function snow(){
@@ -333,7 +365,14 @@
     $("rHi").textContent="Hola, "+(data.g||"")+" 👋";
     $("rShow").addEventListener("click",function(){
       $("rName").textContent=data.t;
-      if(data.w){ $("rWish").style.display=""; $("rWish").innerHTML='<b>Su deseo:</b> '+esc(data.w); }
+      function showWish(txt){ var wb=$("rWish"); if(txt){ wb.style.display=""; wb.innerHTML='<b>Su deseo:</b> '+esc(txt); } else { wb.style.display="none"; } }
+      showWish(data.w);
+      if(data.r && data.ti){
+        fetch(SB_URL+"/rest/v1/deseos?room=eq."+encodeURIComponent(data.r)+"&pid=eq."+encodeURIComponent(data.ti)+"&select=deseo",{headers:sbHead()})
+          .then(function(r){ return r.json(); })
+          .then(function(rows){ if(rows&&rows.length&&rows[0].deseo) showWish(rows[0].deseo); })
+          .catch(function(){});
+      }
       var meta=[];
       if(data.b) meta.push("Presupuesto: "+esc(data.b));
       if(data.d) meta.push("Fecha: "+esc(fmtDate(data.d)));
@@ -345,16 +384,38 @@
     return;
   }
 
+  // ================= MODO: PORTAL DE DESEOS =================
+  if(hash.indexOf("#w=")===0){
+    var wd=b64d(hash.slice(3));
+    $("config").style.display="none"; $("links").style.display="none";
+    var wp=$("wishportal"); wp.style.display="block"; $("tagline").style.display="none";
+    if(!wd || !wd.r || !wd.i){
+      wp.querySelector(".card").innerHTML='<div class="hi">Enlace no válido 😕</div><p class="tap">Pídele a quien organiza que te reenvíe tu enlace de deseos.</p>';
+      return;
+    }
+    $("wEvt").textContent=wd.e||"";
+    $("wHi").textContent="Hola, "+(wd.g||"")+" 👋";
+    fetch(SB_URL+"/rest/v1/deseos?room=eq."+encodeURIComponent(wd.r)+"&pid=eq."+encodeURIComponent(wd.i)+"&select=deseo",{headers:sbHead()})
+      .then(function(r){ return r.json(); })
+      .then(function(rows){ if(rows&&rows.length&&rows[0].deseo){ $("wText").value=rows[0].deseo; } })
+      .catch(function(){});
+    $("wSave").addEventListener("click",function(){
+      var txt=($("wText").value||"").trim();
+      var m=$("wMsg"); m.classList.remove("show"); m.style.color=""; m.textContent="Guardando…"; m.classList.add("show");
+      fetch(SB_URL+"/rest/v1/deseos",{method:"POST",headers:sbHead({"Prefer":"resolution=merge-duplicates"}),body:JSON.stringify({room:wd.r,pid:wd.i,nombre:wd.g||"",deseo:txt,updated_at:new Date().toISOString()})})
+        .then(function(r){ if(r.ok){ m.style.color="#6ee7a0"; m.textContent="✅ ¡Deseo guardado! Gracias. Ya puedes cerrar esta página."; } else { m.style.color=""; m.textContent="⚠️ No se pudo guardar. Intenta de nuevo."; } })
+        .catch(function(){ m.style.color=""; m.textContent="⚠️ Sin conexión. Intenta de nuevo."; });
+    });
+    return;
+  }
+
   // ================= MODO ORGANIZADOR =================
   var state=load();
   function blank(){ return {evento:"",presupuesto:"",fecha:"",noSwap:false,people:[],exclusions:[],draw:null,seq:1,room:null}; }
   function load(){ try{var s=JSON.parse(localStorage.getItem(KEY)); if(s&&Array.isArray(s.people)) return Object.assign(blank(),s);}catch(e){} return blank(); }
   function save(){ try{localStorage.setItem(KEY,JSON.stringify(state));}catch(e){} scheduleCloud(); }
 
-  // ---------- nube (Supabase) ----------
-  var SB_URL="https://ttybdqnugpdpnssrzahx.supabase.co";
-  var SB_KEY="sb_publishable_WJn9T60NbHY1_6676eT4ag_FVBeguh2";
-  function sbHead(extra){ var h={apikey:SB_KEY,Authorization:"Bearer "+SB_KEY,"Content-Type":"application/json"}; if(extra){ for(var k in extra) h[k]=extra[k]; } return h; }
+  // ---------- nube (Supabase): SB_URL/SB_KEY/sbHead están arriba ----------
   var ROOM_ALPHA="ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
   function genRoom(){ var s=""; for(var i=0;i<8;i++){ if(i===4) s+="-"; s+=ROOM_ALPHA.charAt(Math.floor(Math.random()*ROOM_ALPHA.length)); } return s; }
   function cloudData(){ return {people:state.people,exclusions:state.exclusions,evento:state.evento,presupuesto:state.presupuesto,fecha:state.fecha,noSwap:state.noSwap,seq:state.seq}; }
@@ -495,7 +556,7 @@
     state.people.forEach(function(p){
       var targetId=state.draw[p.id];
       var t=state.people.find(function(x){return x.id===targetId;});
-      var payload={g:p.name, t:t?t.name:"?", w:(t&&t.wish)?t.wish:"", e:state.evento, b:state.presupuesto, d:state.fecha};
+      var payload={g:p.name, t:t?t.name:"?", w:(t&&t.wish)?t.wish:"", e:state.evento, b:state.presupuesto, d:state.fecha, r:state.room||"", ti:(t?t.id:null)};
       var link=baseUrl()+"#r="+b64e(payload);
       var waText="🎁 "+(state.evento?state.evento+" — ":"")+"Hola "+p.name+", este es tu enlace secreto del Amigo Secreto. Ábrelo solo tú: "+link;
       var li=document.createElement("li"); li.className="linkrow";
@@ -557,6 +618,55 @@
   $("btnCopyRoom").addEventListener("click",function(){ if(state.room){ copy(state.room); setCloudStatus("✅ Código copiado: "+state.room,"ok"); } });
   $("btnCloudOpen").addEventListener("click",function(){ cloudOpen($("roomInput").value); });
   $("roomInput").addEventListener("keydown",function(e){ if(e.key==="Enter"){ cloudOpen($("roomInput").value); } });
+
+  // ---------- portal de deseos (organizador) ----------
+  function buildLinkRow(label, link, waText){
+    var li=document.createElement("li"); li.className="linkrow";
+    var who=document.createElement("div"); who.className="who"; who.appendChild(document.createTextNode(label));
+    var acts=document.createElement("div"); acts.className="acts";
+    var bCopy=document.createElement("button"); bCopy.className="btn"; bCopy.textContent="📋 Copiar";
+    var sMsg=document.createElement("span"); sMsg.className="copied"; sMsg.style.display="none"; sMsg.textContent="¡copiado!";
+    bCopy.addEventListener("click",function(){ copy(link, sMsg); });
+    var aWa=document.createElement("a"); aWa.className="btn wa"; aWa.target="_blank"; aWa.rel="noopener";
+    aWa.href="https://wa.me/?text="+encodeURIComponent(waText); aWa.textContent="WhatsApp";
+    acts.appendChild(bCopy); acts.appendChild(aWa); acts.appendChild(sMsg);
+    li.appendChild(who); li.appendChild(acts); return li;
+  }
+  function requireRoom(wEl){ if(!state.room){ wEl.style.color=""; wEl.textContent="Primero pulsa «Guardar y crear sala» arriba (☁️)."; wEl.classList.add("show"); return false; } return true; }
+  $("btnWishLinks").addEventListener("click",function(){
+    var w=$("wishWarn"); w.classList.remove("show"); w.style.color="";
+    if(!state.people.length){ w.textContent="Agrega participantes primero."; w.classList.add("show"); return; }
+    if(!requireRoom(w)) return;
+    var list=$("wishLinks"); list.innerHTML="";
+    state.people.forEach(function(p){
+      var link=baseUrl()+"#w="+b64e({r:state.room,i:p.id,g:p.name,e:state.evento});
+      var waText="🎁 "+(state.evento?state.evento+" — ":"")+"Hola "+p.name+", escribe aquí qué te gustaría de regalo: "+link;
+      list.appendChild(buildLinkRow(p.name, link, waText));
+    });
+    w.style.color="#6ee7a0"; w.textContent="Envía a cada quien su enlace para que escriba su deseo."; w.classList.add("show");
+  });
+  $("btnWishView").addEventListener("click",function(){
+    var w=$("wishWarn"); w.classList.remove("show"); w.style.color="";
+    if(!requireRoom(w)) return;
+    w.style.color=""; w.textContent="Consultando deseos…"; w.classList.add("show");
+    fetch(SB_URL+"/rest/v1/deseos?room=eq."+encodeURIComponent(state.room)+"&select=pid,deseo",{headers:sbHead()})
+      .then(function(r){ return r.json(); })
+      .then(function(rows){
+        var map={}; (rows||[]).forEach(function(x){ map[x.pid]=x.deseo; });
+        var list=$("wishLinks"); list.innerHTML=""; var n=0;
+        state.people.forEach(function(p){
+          var d=map[p.id]; if(d){ p.wish=d; n++; }
+          var li=document.createElement("li"); li.className="linkrow";
+          var who=document.createElement("div"); who.className="who"; who.appendChild(document.createTextNode(p.name));
+          var val=document.createElement("div"); val.style.cssText="flex:2;min-width:140px;font-size:15px;color:"+(d?"#dbe3ff":"#8aa2b5");
+          val.textContent=d?("“"+d+"”"):"— pendiente —";
+          li.appendChild(who); li.appendChild(val); list.appendChild(li);
+        });
+        save(); renderPeople();
+        w.style.color="#6ee7a0"; w.textContent="Deseos recibidos: "+n+" de "+state.people.length+"."; w.classList.add("show");
+      })
+      .catch(function(){ w.style.color=""; w.textContent="Error al consultar. Intenta de nuevo."; w.classList.add("show"); });
+  });
 
   renderPeople();
   if(state.room){
