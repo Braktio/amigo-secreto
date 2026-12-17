@@ -118,6 +118,11 @@
   #wishportal{display:none;max-width:620px;margin:0 auto;text-align:center;}
   #wishportal .card{padding:clamp(26px,4.5vw,48px);border:1px solid rgba(255,209,102,.3);background:linear-gradient(180deg,rgba(45,106,79,.18),rgba(0,0,0,.25));}
   #wishportal textarea{text-align:left;}
+  #hub{display:none;}
+  .hubgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:12px;margin-top:10px;}
+  .hubname{background:var(--panel2);border:2px solid var(--line);border-radius:16px;padding:16px 12px;font-size:clamp(16px,2.2vw,20px);font-weight:700;color:var(--fg);cursor:pointer;transition:transform .12s,border-color .12s;}
+  .hubname:hover,.hubname:focus{border-color:var(--gold);outline:none;transform:translateY(-2px);}
+  .hubname .done{display:block;font-size:12px;color:#6ee7a0;margin-top:4px;font-weight:600;}
   .evt{color:var(--gold);font-weight:700;margin-bottom:6px;font-size:clamp(15px,2vw,19px);}
   .hi{font-family:"Mountains of Christmas",cursive;font-size:clamp(34px,7vw,56px);line-height:1;margin-bottom:4px;}
   .tap{font-size:clamp(16px,2.2vw,21px);margin:14px 0 24px;color:var(--muted);}
@@ -222,13 +227,11 @@
       <p class="hint">Necesitas al menos 2 participantes. Nadie se saca a sí mismo.</p>
     </div>
 
-    <div class="card" id="wishCard">
-      <h2>🎁 Portal de deseos</h2>
-      <p class="hint" style="text-align:left;margin:0 0 12px;">Comparte con cada persona un enlace para que escriba <b>qué quiere de regalo</b>. Lo que escriban le aparecerá a quien les regala. Primero guarda la lista en la nube (☁️ arriba).</p>
-      <div style="display:flex;gap:10px;flex-wrap:wrap;">
-        <button class="btn add" id="btnWishLinks">🔗 Generar enlaces del portal</button>
-        <button class="btn" id="btnWishView">🔄 Ver deseos recibidos</button>
-      </div>
+    <div class="card" id="shareCard">
+      <h2>🔗 Enlace para los deseos</h2>
+      <p class="hint" style="text-align:left;margin:0 0 12px;">Comparte <b>este único enlace</b> con toda la familia para que cada quien escriba <b>qué quiere de regalo</b>. (El sorteo y los enlaces secretos son aparte.) Requiere guardar la sala (☁️ arriba).</p>
+      <div id="shareBox" style="display:none;margin-bottom:12px;"></div>
+      <button class="btn" id="btnWishView">🔄 Ver deseos recibidos</button>
       <ul class="linklist" id="wishLinks" style="margin-top:14px;"></ul>
       <p class="warn" id="wishWarn"></p>
     </div>
@@ -291,6 +294,25 @@
       <p class="warn" id="wMsg"></p>
     </div>
     <p class="hint">Puedes volver a este enlace y cambiar tu deseo cuando quieras. 🎄</p>
+  </section>
+
+  <!-- ====== HUB: UN SOLO ENLACE PARA TODOS ====== -->
+  <section id="hub">
+    <div class="card" id="hubList">
+      <div class="evt" id="hEvt"></div>
+      <h2 id="hTitle">🎄 ¿Quién eres?</h2>
+      <div id="hChips" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px;"></div>
+      <p class="hint" style="text-align:left;margin:0 0 6px;">Toca tu nombre para escribir tu deseo y ver tu amigo secreto.</p>
+      <div class="hubgrid" id="hNames"></div>
+    </div>
+    <div class="card" id="hubPerson" style="display:none;text-align:center;">
+      <div class="hi" id="hHi">Hola 👋</div>
+      <label for="hWish" style="text-align:left;">✍️ ¿Qué quieres de regalo?</label>
+      <textarea id="hWish" rows="3" placeholder="Escribe tu deseo (opcional)..."></textarea>
+      <button class="btn big" id="hWishSave">💾 Guardar mi deseo</button>
+      <p class="warn" id="hWishMsg"></p>
+      <div style="margin-top:18px;"><button class="btn ghost" id="hBack">← Volver a la lista</button></div>
+    </div>
   </section>
 </div>
 
@@ -409,6 +431,57 @@
     return;
   }
 
+  // ================= MODO: UN SOLO ENLACE DE DESEOS (HUB) =================
+  if(hash.indexOf("#s=")===0){
+    var room=decodeURIComponent(hash.slice(3)).trim().toUpperCase();
+    $("config").style.display="none"; $("links").style.display="none"; $("tagline").style.display="none";
+    $("hub").style.display="block";
+    var ev=null, wishes={};
+    function fmtChips(){
+      var c=[]; if(ev && ev.presupuesto) c.push("💵 "+ev.presupuesto); if(ev && ev.fecha) c.push("📅 "+fmtDate(ev.fecha));
+      return c.map(function(x){return '<span class="chip">'+esc(x)+'</span>';}).join(" ");
+    }
+    function renderHub(){
+      if(!ev || !Array.isArray(ev.people) || !ev.people.length){
+        $("hubList").innerHTML='<div class="hi">Sala no encontrada 😕</div><p class="tap">Revisa el enlace con quien organiza.</p>'; return;
+      }
+      $("hEvt").textContent=ev.evento||"";
+      $("hChips").innerHTML=fmtChips();
+      var g=$("hNames"); g.innerHTML="";
+      ev.people.forEach(function(p){
+        var b=document.createElement("button"); b.className="hubname"; b.appendChild(document.createTextNode(p.name));
+        if(wishes[p.id]){ var s=document.createElement("span"); s.className="done"; s.textContent="deseo ✓"; b.appendChild(s); }
+        b.addEventListener("click",function(){ openPerson(p); });
+        g.appendChild(b);
+      });
+    }
+    function openPerson(p){
+      $("hubList").style.display="none"; $("hubPerson").style.display="";
+      window.scrollTo(0,0);
+      $("hHi").textContent="Hola, "+p.name+" 👋";
+      $("hWish").value=wishes[p.id]||"";
+      $("hWishMsg").classList.remove("show");
+      $("hWishSave").onclick=function(){
+        var txt=($("hWish").value||"").trim(); var m=$("hWishMsg"); m.classList.remove("show"); m.style.color=""; m.textContent="Guardando…"; m.classList.add("show");
+        fetch(SB_URL+"/rest/v1/deseos",{method:"POST",headers:sbHead({"Prefer":"resolution=merge-duplicates"}),body:JSON.stringify({room:room,pid:p.id,nombre:p.name,deseo:txt,updated_at:new Date().toISOString()})})
+          .then(function(r){ if(r.ok){ wishes[p.id]=txt; m.style.color="#6ee7a0"; m.textContent="✅ ¡Deseo guardado! Gracias. 🎄"; } else { m.style.color=""; m.textContent="⚠️ No se pudo guardar. Intenta de nuevo."; } })
+          .catch(function(){ m.style.color=""; m.textContent="⚠️ Sin conexión. Intenta de nuevo."; });
+      };
+    }
+    $("hBack").addEventListener("click",function(){ $("hubPerson").style.display="none"; $("hubList").style.display=""; window.scrollTo(0,0); renderHub(); });
+    Promise.all([
+      fetch(SB_URL+"/rest/v1/eventos?id=eq."+encodeURIComponent(room)+"&select=data",{headers:sbHead()}).then(function(r){return r.json();}),
+      fetch(SB_URL+"/rest/v1/deseos?room=eq."+encodeURIComponent(room)+"&select=pid,deseo",{headers:sbHead()}).then(function(r){return r.json();})
+    ]).then(function(res){
+      var rows=res[0]; ev=(rows&&rows.length)?rows[0].data:null;
+      (res[1]||[]).forEach(function(x){ wishes[x.pid]=x.deseo; });
+      renderHub();
+    }).catch(function(){
+      $("hubList").innerHTML='<div class="hi">Error de conexión 😕</div><p class="tap">Revisa tu internet e intenta de nuevo.</p>';
+    });
+    return;
+  }
+
   // ================= MODO ORGANIZADOR =================
   var state=load();
   function blank(){ return {evento:"",presupuesto:"",fecha:"",noSwap:false,people:[],exclusions:[],draw:null,seq:1,room:null}; }
@@ -456,7 +529,7 @@
         applyCloud(rows[0].data);
         state.room=code; state.draw=null; save();
         evento.value=state.evento; presupuesto.value=state.presupuesto; fecha.value=state.fecha; noSwap.checked=state.noSwap;
-        renderPeople(); showConfig(); showRoom();
+        renderPeople(); showConfig(); showRoom(); renderShare();
         cloudLoading=false;
         setCloudStatus("✅ Sala abierta · "+code+" ("+state.people.length+" personas)","ok");
       })
@@ -543,6 +616,7 @@
   }
 
   $("btnDraw").addEventListener("click",function(){
+    warn.style.color="";
     if(state.people.length<2){ warn.textContent="Agrega al menos 2 participantes."; warn.classList.add("show"); return; }
     var result=computeDraw();
     if(!result){ warn.textContent="⚠️ No se pudo sortear con esas restricciones. Quita alguna exclusión."; warn.classList.add("show"); return; }
@@ -613,38 +687,29 @@
     if(!state.people.length){ var w=$("cloudWarn"); w.style.color=""; w.textContent="Agrega participantes antes de guardar en la nube."; w.classList.add("show"); return; }
     $("cloudWarn").classList.remove("show");
     if(!state.room){ state.room=genRoom(); }
-    save(); showRoom(); pushCloud();
+    save(); showRoom(); renderShare(); pushCloud();
   });
   $("btnCopyRoom").addEventListener("click",function(){ if(state.room){ copy(state.room); setCloudStatus("✅ Código copiado: "+state.room,"ok"); } });
   $("btnCloudOpen").addEventListener("click",function(){ cloudOpen($("roomInput").value); });
   $("roomInput").addEventListener("keydown",function(e){ if(e.key==="Enter"){ cloudOpen($("roomInput").value); } });
 
-  // ---------- portal de deseos (organizador) ----------
-  function buildLinkRow(label, link, waText){
-    var li=document.createElement("li"); li.className="linkrow";
-    var who=document.createElement("div"); who.className="who"; who.appendChild(document.createTextNode(label));
-    var acts=document.createElement("div"); acts.className="acts";
-    var bCopy=document.createElement("button"); bCopy.className="btn"; bCopy.textContent="📋 Copiar";
-    var sMsg=document.createElement("span"); sMsg.className="copied"; sMsg.style.display="none"; sMsg.textContent="¡copiado!";
-    bCopy.addEventListener("click",function(){ copy(link, sMsg); });
-    var aWa=document.createElement("a"); aWa.className="btn wa"; aWa.target="_blank"; aWa.rel="noopener";
-    aWa.href="https://wa.me/?text="+encodeURIComponent(waText); aWa.textContent="WhatsApp";
-    acts.appendChild(bCopy); acts.appendChild(aWa); acts.appendChild(sMsg);
-    li.appendChild(who); li.appendChild(acts); return li;
-  }
+  // ---------- enlace único + deseos (organizador) ----------
   function requireRoom(wEl){ if(!state.room){ wEl.style.color=""; wEl.textContent="Primero pulsa «Guardar y crear sala» arriba (☁️)."; wEl.classList.add("show"); return false; } return true; }
-  $("btnWishLinks").addEventListener("click",function(){
-    var w=$("wishWarn"); w.classList.remove("show"); w.style.color="";
-    if(!state.people.length){ w.textContent="Agrega participantes primero."; w.classList.add("show"); return; }
-    if(!requireRoom(w)) return;
-    var list=$("wishLinks"); list.innerHTML="";
-    state.people.forEach(function(p){
-      var link=baseUrl()+"#w="+b64e({r:state.room,i:p.id,g:p.name,e:state.evento});
-      var waText="🎁 "+(state.evento?state.evento+" — ":"")+"Hola "+p.name+", escribe aquí qué te gustaría de regalo: "+link;
-      list.appendChild(buildLinkRow(p.name, link, waText));
-    });
-    w.style.color="#6ee7a0"; w.textContent="Envía a cada quien su enlace para que escriba su deseo."; w.classList.add("show");
-  });
+  function renderShare(){
+    var box=$("shareBox"); if(!box) return;
+    if(!state.room){ box.style.display="none"; return; }
+    var link=baseUrl()+"#s="+state.room;
+    var wa="🎁 "+(state.evento?state.evento+" — ":"")+"¡Amigo Secreto! Entra, toca tu nombre y escribe qué te gustaría de regalo: "+link;
+    box.style.display=""; box.innerHTML="";
+    var urlEl=document.createElement("div"); urlEl.style.cssText="word-break:break-all;background:rgba(0,0,0,.25);border:1px solid var(--line);border-radius:12px;padding:10px 12px;font-size:14px;color:#dbe3ff;margin-bottom:10px;"; urlEl.textContent=link;
+    var acts=document.createElement("div"); acts.style.cssText="display:flex;gap:10px;flex-wrap:wrap;align-items:center;";
+    var bCopy=document.createElement("button"); bCopy.className="btn add"; bCopy.textContent="📋 Copiar enlace";
+    var sMsg=document.createElement("span"); sMsg.className="copied"; sMsg.style.display="none"; sMsg.textContent="¡copiado!";
+    bCopy.addEventListener("click",function(){ copy(link,sMsg); });
+    var aWa=document.createElement("a"); aWa.className="btn wa"; aWa.target="_blank"; aWa.rel="noopener"; aWa.href="https://wa.me/?text="+encodeURIComponent(wa); aWa.textContent="WhatsApp";
+    acts.appendChild(bCopy); acts.appendChild(aWa); acts.appendChild(sMsg);
+    box.appendChild(urlEl); box.appendChild(acts);
+  }
   $("btnWishView").addEventListener("click",function(){
     var w=$("wishWarn"); w.classList.remove("show"); w.style.color="";
     if(!requireRoom(w)) return;
@@ -676,12 +741,13 @@
       .then(function(rows){
         if(rows&&rows.length){ cloudLoading=true; applyCloud(rows[0].data); save();
           evento.value=state.evento; presupuesto.value=state.presupuesto; fecha.value=state.fecha; noSwap.checked=state.noSwap;
-          renderPeople(); cloudLoading=false;
+          renderPeople(); renderShare(); cloudLoading=false;
           setCloudStatus("✅ Guardado en la nube · Sala "+state.room,"ok");
         } else { setCloudStatus("Sala "+state.room+" (se creará al guardar)."); }
       })
       .catch(function(){ setCloudStatus("⚠️ Sin conexión; usando copia local de este dispositivo","err"); });
   }
+  renderShare();
   if(state.draw){ showLinks(); } else { showConfig(); }
 })();
 </script>
